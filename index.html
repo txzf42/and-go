@@ -1,6 +1,41 @@
-<!doctype html><html lang="zh-CN"><head><meta charset="UTF-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>AND-Go</title>
-<style>body{margin:0;font:13px system-ui;color:#18191d}#boot{position:fixed;inset:45% 8%;text-align:center}</style>
-</head><body><div id="app"><div id="boot">正在准备设计画布…</div></div><script>
-function report(s){window.webkit?.messageHandlers.host.postMessage({op:'log',message:String(s)});const b=document.querySelector('#boot');if(b)b.textContent=String(s)}
-window.addEventListener('error',e=>report(e.message||e.target.src||'资源未载入'),true);window.onunhandledrejection=e=>report(e.reason+' '+e.reason?.stack)
-</script><script type="module" src="/src/main.js"></script></body></html>
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>AND-Go</title>
+    <style>
+      body {
+        margin: 0;
+        font: 13px system-ui;
+        color: #18191d;
+      }
+      #boot {
+        position: fixed;
+        inset: 45% 8%;
+        text-align: center;
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app"><div id="boot">正在准备设计画布…</div></div>
+    <script>
+      // 后台自动测试窗口可能没有系统动画帧。仅测试时为它补上帧调度。
+      if (['?verify', '?agent'].includes(location.search)) {
+        const raf = window.requestAnimationFrame.bind(window),
+          caf = window.cancelAnimationFrame.bind(window);
+        window.requestAnimationFrame = (fn) =>
+          document.hidden ? -setTimeout(() => fn(performance.now()), 16) : raf(fn);
+        window.cancelAnimationFrame = (id) => (id < 0 ? clearTimeout(-id) : caf(id));
+      }
+      function report(s) {
+        window.webkit?.messageHandlers.host.postMessage({ op: 'log', message: String(s) });
+        const b = document.querySelector('#boot');
+        if (b) b.textContent = String(s);
+      }
+      window.addEventListener('error', (e) => report(e.message || e.target.src || '资源未载入'), true);
+      window.onunhandledrejection = (e) => report(e.reason + ' ' + e.reason?.stack);
+    </script>
+    <script type="module" src="/src/main.js"></script>
+  </body>
+</html>

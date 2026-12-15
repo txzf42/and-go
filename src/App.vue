@@ -4,6 +4,9 @@ import { createEditor, createDefaultEditorState } from '@open-pencil/core';
 import { provideEditor } from '@open-pencil/vue';
 import { CanvasRoot, CanvasSurface } from '@open-pencil/vue/canvas';
 import {
+  House,
+  History,
+  BookmarkPlus,
   MousePointer2,
   Frame,
   Square,
@@ -66,7 +69,10 @@ import { pack, unpack, output, place, png } from './files';
 import { verify } from './verify';
 import { shortcuts } from './hotkeys';
 import Assistant from './Assistant.vue';
+import Persona from './Persona.vue';
 import './style.css';
+import Home from './Home.vue';
+import { library } from './library';
 
 const test = location.search.length > 0;
 const graph = example(),
@@ -78,7 +84,6 @@ const e = createEditor({ graph, state: s });
 provideEditor(e);
 const name = ref(title),
   status = ref('正在准备'),
-  available = ref(false),
   loaded = ref(false),
   revision = ref(0);
 const expanded = reactive(new Set([graph.getChildren(s.currentPageId)[0].id])),
@@ -125,7 +130,9 @@ const aligns = [
   AlignVerticalJustifyCenter,
   AlignVerticalJustifyEnd
 ];
-const palette = ['#101117', '#ffffff', '#2439f5', '#dcff46', '#02b974', '#ff7c45', '#e471a6', '#8857ee'];
+const palette = computed(() =>
+  [...lib.index.brand, '#ffffff', '#2439f5', '#dcff46', '#02b974'].slice(0, 9)
+);
 const refresh = (fn) =>
   computed(() => {
     void s.sceneVersion;
@@ -215,6 +222,34 @@ function change(id, d) {
   if (e.getNode(id)?.locked && !('locked' in d || 'visible' in d)) return toast('请先解锁图层');
   e.updateNodeWithUndo(id, d, '修改属性');
 }
+function gradient(index, tint) {
+  const n = one.value;
+  if (!n) return;
+  const original = n.fills[0];
+  const gradientStops = original?.gradientStops?.map((stop, j) =>
+    j === index ? { ...stop, color: color(tint) } : stop
+  ) || [
+    { color: original?.color || color(lib.index.brand[0]), position: 0 },
+    { color: color(lib.index.brand[3]), position: 1 }
+  ];
+  change(n.id, {
+    fills: [
+      {
+        ...(original || fill('#ffffff')),
+        type: original?.gradientStops ? original.type : 'GRADIENT_LINEAR',
+        gradientTransform: original?.gradientTransform || {
+          m00: 0.35,
+          m01: 0.65,
+          m02: 0,
+          m10: -0.65,
+          m11: 0.35,
+          m12: 0.65
+        },
+        gradientStops
+      }
+    ]
+  });
+}
 function padding(v) {
   const size = Math.max(0, Math.min(2000, +v));
   change(one.value.id, { paddingLeft: size, paddingRight: size, paddingTop: size, paddingBottom: size });
@@ -283,8 +318,10 @@ async function dragged(ev) {
     await drop(file, pos);
   }
 }
+const lib = library(e, bind, name, right, toast, fail);
+const { home, current, tabs, hub, chat, available, switching, active } = lib;
 function dirty() {
-  if (!loaded.value || test) return;
+  if (!loaded.value || !current.value || switching.value) return;
   revision.value++;
   status.value = '正在保存';
   clearTimeout(timer);
@@ -292,19 +329,20 @@ function dirty() {
 }
 function flush() {
   clearTimeout(timer);
-  if (!loaded.value || test || status.value === '恢复失败') return;
+  if (!loaded.value || !current.value || status.value === '已存本机') return queue;
   if (s.editingTextId) {
     timer = setTimeout(() => flush().catch(fail), 1000);
     return;
   }
-  const stamp = revision.value;
+  const stamp = revision.value,
+    id = current.value;
   queue = queue
     .catch(() => {})
     .then(async () => {
       if (stamp !== revision.value) return;
       const file = await pack(e);
       if (stamp !== revision.value) return;
-      await host('draft', { name: name.value, file });
+      await lib.saveProject(id, file);
       if (stamp === revision.value) status.value = '已存本机';
     })
     .catch((err) => {
@@ -314,9 +352,14 @@ function flush() {
   return queue;
 }
 window.flushDraft = async () => {
-  if (s.editingTextId) e.commitTextEdit();
+  if (s.editingTextId) {
+    e.commitTextEdit();
+    status.value = '正在保存';
+    revision.value++;
+  }
   await nextTick();
   await flush();
+  await chat.value?.persist?.();
 };
 watch(
   () => s.editingTextId,
@@ -338,8 +381,7 @@ watch(name, dirty);
 watch(
   () => s.currentPageId,
   () => {
-    revision.value++;
-    if (loaded.value) dirty();
+    if (!switching.value) dirty();
   }
 );
 watch(
@@ -355,7 +397,15 @@ watch(
 );
 function bind(g, label) {
   if (s.editingTextId) e.commitTextEdit();
+  const old = e.graph;
   e.replaceGraph(g);
+  if (old !== g) e.releaseGraphResources?.(old);
+  hide.value = false;
+  panel.value = true;
+  search.value = false;
+  menu.value = '';
+  modal.value = '';
+  status.value = '已存本机';
   expanded.clear();
   query.value = '';
   tab.value = '文件';
@@ -385,12 +435,14 @@ async function replace(kind, file) {
       file = await host('open');
       if (!file) return;
     }
-    const proceed = await host('ask');
-    if (proceed === 1 || (!proceed && !(await save()))) return;
-    const g = kind === 'open' ? await unpack(file.file) : example(kind === 'new');
-    if (!g.getPages().length) throw Error('文件中没有可打开的页面');
-    bind(g, kind === 'open' ? file.name.replace(/\.[^.]+$/, '') : kind === 'new' ? '未命名项目' : title);
-    dirty();
+    if (kind === 'new') {
+      await lib.toHome();
+      if (home.value) hub.value?.show('新建文件');
+      return;
+    }
+    await lib.open(
+      kind === 'open' ? { file: file.file, name: file.name.replace(/\.[^.]+$/, '') } : { template: 16 }
+    );
   } catch (err) {
     fail(err);
   }
@@ -454,35 +506,92 @@ window.addEventListener(
   },
   true
 );
-shortcuts(e, actions, choose, tools, close, drop);
+shortcuts(e, actions, choose, tools, close, drop, () => home.value || !!modal.value || switching.value);
 async function ready() {
   report('画布就绪');
+  document.addEventListener('visibilitychange', () => {
+    if (!document.hidden) e.requestRender();
+  });
   e.setViewportChrome({ left: 0, top: 58, right: 0, bottom: 0 });
   available.value = await host('status');
   try {
-    const draft = test ? null : await host('restore');
-    if (draft) bind(await unpack(draft.file), draft.name);
-    status.value = draft ? '已存本机' : '示例项目';
+    await lib.init();
+    loaded.value = true;
+    if (test)
+      setTimeout(async () => {
+        try {
+          await verify(e, right, lib);
+        } catch (err) {
+          fail(err);
+          report('验证失败 ' + err);
+          await host('failed');
+        }
+      }, 500);
   } catch (err) {
+    fail(err);
     status.value = '恢复失败';
+  }
+}
+const oldMenu = window.menu;
+window.menu = (k) => {
+  if (switching.value) return;
+  if ((home.value || modal.value) && !['n', 'o'].includes(k)) {
+    if (['z', 'Z'].includes(k) && document.activeElement.matches('textarea,input')) oldMenu(k);
+    else if (k === 's' && home.value) toast('本机空间会自动保存');
+    return;
+  }
+  oldMenu(k);
+};
+window.addEventListener('keydown', (ev) => {
+  if (home.value && ev.metaKey && ev.key === 'k') {
+    ev.preventDefault();
+    document.querySelector('.lookup input')?.focus();
+  }
+  if (home.value && ev.key === 'Escape' && !modal.value) hub.value?.escape();
+});
+function snapshot() {
+  menu.value = '';
+  lib.snapshot(name.value).catch(fail);
+}
+async function restoreVersion(v) {
+  modal.value = '';
+  try {
+    await lib.restoreVersion(v);
+  } catch (err) {
     fail(err);
   }
-  await nextTick();
-  fit();
-  loaded.value = true;
-  if (test) setTimeout(() => verify(e, right), 500);
 }
 </script>
 <template>
   <div class="studio" @pointerdown="!$event.target.closest('.popup,.menuButton') && (menu = '')">
     <header @mousedown.self="host('drag')">
       <div class="row titleTools">
-        <button title="打开项目" @click="actions.open"><FolderOpen /></button><i />
-        <button class="doc" @click="fit"><PenTool />{{ name }}</button
-        ><button title="新建项目" @click="actions.new"><Plus /></button>
+        <button title="首页" :class="{ atHome: home }" @click="lib.toHome"><House /></button><i />
+        <div
+          class="row tablink"
+          v-for="id in tabs"
+          :key="id"
+          :class="{ current: id === current && !home }"
+          @click="lib.open({ id })"
+          :title="lib.get(id)?.name"
+        >
+          <PenTool /><span class="truncate">{{ id === current ? name : lib.get(id)?.name }}</span>
+          <span class="dot" v-if="id === current && chat?.busy" />
+          <button title="关闭标签" @click.stop="lib.dismiss(id)"><X /></button>
+        </div>
+        <button title="新建文件" @click="actions.new"><Plus /></button>
       </div>
     </header>
-    <main>
+    <Home
+      v-show="home"
+      ref="hub"
+      :lib="lib"
+      :toast="toast"
+      :fail="fail"
+      @import="actions.open"
+      @help="modal = 'help'"
+    />
+    <main :inert="home || switching">
       <aside v-show="!hide" class="left">
         <div class="row between">
           <button class="menuButton logo" @click="toggle('file')">
@@ -657,6 +766,49 @@ async function ready() {
         <CanvasRoot show-rulers @ready="ready" @failed="fail"
           ><CanvasSurface class="surface"
         /></CanvasRoot>
+        <div
+          v-if="!roots.length && !home && s.activeTool === 'SELECT' && !s.editingTextId"
+          class="firstRun"
+        >
+          <template v-if="chat?.preview.length && !chat.stale">
+            <div class="row"><Sparkles />方案预览 · 尚未写入画布</div>
+            <img :src="chat.preview[chat.slide]" />
+            <div class="row">
+              <template v-if="chat.preview.length > 1"
+                ><button @click="chat.step(-1)"><ChevronLeft /></button>{{ chat.slide + 1 }} /
+                {{ chat.preview.length }}<button @click="chat.step(1)"><ChevronRight /></button
+              ></template>
+              <button class="primary" @click="chat.accept">应用到画布</button>
+            </div>
+          </template>
+          <template v-else-if="chat?.busy">
+            <Persona
+              :i="Math.max(0, ['界面', '演示', '运营', '文案', '评审', '品牌'].indexOf(chat.role.label))"
+            />
+            <h2>{{ chat.role.name }}</h2>
+            <div class="row">{{ chat.stage }} · {{ chat.seconds }} 秒</div>
+            <button @click="chat.stop">停止任务</button>
+          </template>
+          <template v-else>
+            <span class="mark">✳</span>
+            <h2>从这里开始设计</h2>
+            <div class="row">
+              <button v-for="p in presets.slice(0, 3)" @click="addFrame(p)"><Frame />{{ p[0] }}</button>
+            </div>
+            <div class="row">
+              <button @click="insert"><ImagePlus />置入图片</button
+              ><button
+                @click="
+                  right = '数字员工';
+                  hide = false;
+                  panel = true;
+                "
+              >
+                <Sparkles />找数字员工
+              </button>
+            </div>
+          </template>
+        </div>
         <div class="toolbar row" @mousedown.prevent>
           <button
             v-for="[id, icon, k, label] in tools"
@@ -710,7 +862,7 @@ async function ready() {
       </section>
       <aside v-show="!hide && panel" class="right" :class="{ wide: right === '数字员工' }">
         <div class="row">
-          <span class="avatar">我</span><span class="flex" /><button
+          <span class="avatar">{{ lib.index.user.slice(0, 1) }}</span><span class="flex" /><button
             title="预览画板"
             @click="
               play(
@@ -729,7 +881,18 @@ async function ready() {
             <Sparkles v-if="t === '数字员工'" />{{ t }}
           </button>
         </div>
-        <Assistant v-show="right === '数字员工'" :e="e" :revision="revision" :available="available" />
+        <Assistant
+          v-if="current"
+          :key="current"
+          ref="chat"
+          :project="current"
+          :index="lib.index"
+          :toast="toast"
+          v-show="right === '数字员工'"
+          :e="e"
+          :revision="revision"
+          :available="available"
+        />
         <div class="props" v-show="right === '设计'">
           <template v-if="!selected.length">
             <h3>页面</h3>
@@ -893,7 +1056,16 @@ async function ready() {
                 <hr />
               </template>
               <div class="row between">
-                <b>填充</b
+                <b>填充</b><span class="flex" /><button
+                  v-if="one.fills[0]?.type === 'SOLID'"
+                  @click="gradient()"
+                >
+                  转为渐变</button
+                ><button
+                  v-if="one.fills[0]?.gradientStops"
+                  @click="edit('fills', hex(one.fills[0].gradientStops[0].color))"
+                >
+                  转为纯色</button
                 ><button
                   @click="one.fills.length ? change(one.id, { fills: [] }) : edit('fills', '#dedede')"
                 >
@@ -901,7 +1073,16 @@ async function ready() {
                 </button>
               </div>
               <div class="row">
-                <label class="field"
+                <div class="row field" v-if="one.fills[0]?.gradientStops" style="overflow: auto">
+                  <input
+                    type="color"
+                    v-for="(stop, j) in one.fills[0].gradientStops"
+                    :value="hex(stop.color)"
+                    :title="'色标 ' + (j + 1)"
+                    @change="gradient(j, $event.target.value)"
+                  />
+                </div>
+                <label class="field" v-else
                   ><input
                     type="color"
                     :value="fillHex"
@@ -997,24 +1178,48 @@ async function ready() {
       </template>
       <div v-else class="box">
         <div class="row between">
-          <h2>{{ modal === 'export' ? '导出' : '操作指南' }}</h2>
+          <h2>{{ modal === 'versions' ? '版本历史' : modal === 'export' ? '导出' : '操作指南' }}</h2>
           <button @click="close"><X /></button>
         </div>
-        <template v-if="modal === 'export'">
+        <template v-if="modal === 'versions'">
+          <p>点击版本会新建恢复副本，原文件保持不变。</p>
+          <div style="max-height: 48vh; overflow: auto">
+            <button class="preset" v-for="v in active?.versions" @click="restoreVersion(v)">
+              <History /><span class="truncate">{{ v.name }}</span
+              ><kbd>{{ new Date(v.when).toLocaleString() }}</kbd>
+            </button>
+          </div>
+          <button
+            class="primary"
+            @click="
+              snapshot();
+              close();
+            "
+          >
+            保留当前版本
+          </button>
+        </template>
+        <template v-else-if="modal === 'export'">
           <p>{{ selected.length ? '当前选区' : '当前页面' }} · {{ targets.length }} 个对象</p>
           <select v-model="format">
             <option value="png">PNG · 位图</option>
+            <option value="zip">ZIP · 逐个导出 PNG</option>
+            <option value="pdf">PDF · 多页预览</option>
             <option value="svg">SVG · 矢量图</option>
             <option value="pptx">PPTX · 演示文稿</option>
           </select>
-          <select v-if="format === 'png'" v-model="scale">
+          <select v-if="['png', 'zip'].includes(format)" v-model="scale">
             <option v-for="n in [1, 2, 3]" :value="n">{{ n }} 倍尺寸</option>
           </select>
           <p>
             {{
-              format === 'pptx'
-                ? '每个顶层画板一页。文字和基础形状优先保留，裁剪或复杂效果可能转为图片。'
-                : '多个对象会按当前排布合并导出。单独导出请先选择一个画板。'
+              format === 'zip'
+                ? '每个对象分别保存为一张图片，按画布图层顺序打包。'
+                : format === 'pdf'
+                  ? '每个对象各占一页，按原像素尺寸导出为图片，不可编辑文字。'
+                  : format === 'pptx'
+                    ? '每个顶层画板一页。文字和基础形状优先保留，裁剪或复杂效果可能转为图片。'
+                    : '多个对象会按当前排布合并导出。单独导出请先选择一个画板。'
             }}
           </p>
           <button class="primary" :disabled="busy" @click="deliver">
@@ -1037,10 +1242,14 @@ async function ready() {
           >
             {{ k }}<kbd>{{ v }}</kbd>
           </div>
-          <p>项目使用 .fig 设计文件交接。本机自动保留最近一份草稿。数字员工只在发送需求后联网。</p>
+          <p>
+            项目使用 .fig
+            设计文件交接。本机按文件自动保存，可从菜单保留历史版本。数字员工只在发送需求后联网。
+          </p>
         </template>
       </div>
     </div>
+    <div v-if="switching" class="blocker"></div>
     <div v-if="msg" class="toast">{{ msg }}</div>
   </div>
 </template>

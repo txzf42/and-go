@@ -3,7 +3,9 @@
   "additionalProperties": false,
   "required": ["summary", "changes", "layers"],
   "properties": {
-    "summary": { "type": "string" },
+    "summary": {
+      "type": "string"
+    },
     "changes": {
       "type": "array",
       "items": {
@@ -11,7 +13,9 @@
         "additionalProperties": false,
         "required": ["id", "key", "value"],
         "properties": {
-          "id": { "type": "string" },
+          "id": {
+            "type": "string"
+          },
           "key": {
             "type": "string",
             "enum": [
@@ -28,7 +32,9 @@
               "rotation"
             ]
           },
-          "value": { "type": "string" }
+          "value": {
+            "type": "string"
+          }
         }
       }
     },
@@ -37,18 +43,56 @@
       "items": {
         "type": "object",
         "additionalProperties": false,
-        "required": ["type", "name", "x", "y", "width", "height", "color", "size", "text", "radius"],
+        "required": [
+          "type",
+          "name",
+          "x",
+          "y",
+          "width",
+          "height",
+          "color",
+          "size",
+          "text",
+          "radius",
+          "page"
+        ],
         "properties": {
-          "type": { "type": "string", "enum": ["TEXT", "RECTANGLE", "ELLIPSE"] },
-          "name": { "type": "string" },
-          "x": { "type": "number" },
-          "y": { "type": "number" },
-          "width": { "type": "number" },
-          "height": { "type": "number" },
-          "color": { "type": "string" },
-          "size": { "type": "number" },
-          "text": { "type": "string" },
-          "radius": { "type": "number" }
+          "type": {
+            "type": "string",
+            "enum": ["TEXT", "RECTANGLE", "ELLIPSE"]
+          },
+          "name": {
+            "type": "string"
+          },
+          "x": {
+            "type": "number"
+          },
+          "y": {
+            "type": "number"
+          },
+          "width": {
+            "type": "number"
+          },
+          "height": {
+            "type": "number"
+          },
+          "color": {
+            "type": "string"
+          },
+          "size": {
+            "type": "number"
+          },
+          "text": {
+            "type": "string"
+          },
+          "radius": {
+            "type": "number"
+          },
+          "page": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
         }
       }
     }

@@ -735,3 +735,69 @@ h2 {
     width: 270px;
   }
 }
+.blocker {
+  position: absolute;
+  inset: 0;
+  cursor: progress;
+  z-index: 13;
+}
+.firstRun {
+  position: absolute;
+  inset: 103px 22px 65px 42px;
+  pointer-events: none;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 15px;
+  color: #656870;
+}
+.firstRun .mark {
+  font-size: 54px;
+  line-height: 1;
+  color: #202124;
+}
+.firstRun .bot {
+  font-size: 90px;
+}
+.firstRun h2 {
+  color: var(--ink);
+}
+.firstRun img {
+  max-width: 95%;
+  min-height: 0;
+  max-height: 75%;
+  object-fit: contain;
+  filter: drop-shadow(0 1px 6px #0001);
+}
+.firstRun button {
+  pointer-events: auto;
+  background: white;
+  border: 1px solid #0001;
+  border-radius: 22px;
+  padding: 8px 12px;
+}
+.firstRun button.primary {
+  color: white;
+  background: #17181b;
+}
+.firstRun button:hover {
+  box-shadow: 0 2px 8px #15152511;
+}
+@media (max-width: 1170px) {
+  .toolbar {
+    gap: 1px;
+    padding: 4px;
+  }
+  .toolbar button {
+    width: 29px;
+    height: 29px;
+  }
+  .toolbar i {
+    display: none;
+  }
+  .firstRun button {
+    font-size: 11px;
+    padding: 7px;
+  }
+}

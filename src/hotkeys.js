@@ -1,5 +1,5 @@
 import { fromUint8Array } from 'js-base64';
-export function shortcuts(e, actions, choose, tools, close, drop) {
+export function shortcuts(e, actions, choose, tools, close, drop, blocked) {
   const s = e.state;
   const writing = (t) => t?.matches?.('input,textarea,[contenteditable=true]') || s.editingTextId;
   let copy, hand;
@@ -26,7 +26,7 @@ export function shortcuts(e, actions, choose, tools, close, drop) {
     else keys[k]?.();
   };
   window.addEventListener('keydown', (ev) => {
-    if (ev.isComposing || writing(ev.target)) return;
+    if (blocked() || ev.isComposing || writing(ev.target)) return;
     const k = ev.key,
       mod = ev.metaKey || ev.ctrlKey,
       a = ev.shiftKey ? 10 : 1;
@@ -72,7 +72,7 @@ export function shortcuts(e, actions, choose, tools, close, drop) {
   window.addEventListener('blur', release);
   for (const event of ['copy', 'cut'])
     window.addEventListener(event, (ev) => {
-      if (writing(ev.target) || !s.selectedIds.size) return;
+      if (blocked() || writing(ev.target) || !s.selectedIds.size) return;
       ev.preventDefault();
       ev.clipboardData.setData(
         'text/plain',
@@ -86,7 +86,7 @@ export function shortcuts(e, actions, choose, tools, close, drop) {
       if (event === 'cut') e.deleteSelected();
     });
   window.addEventListener('paste', async (ev) => {
-    if (writing(ev.target)) return;
+    if (blocked() || writing(ev.target)) return;
     ev.preventDefault();
     const data = ev.clipboardData,
       t = data.getData('text/plain');
