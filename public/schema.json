@@ -1,0 +1,56 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["summary", "changes", "layers"],
+  "properties": {
+    "summary": { "type": "string" },
+    "changes": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "key", "value"],
+        "properties": {
+          "id": { "type": "string" },
+          "key": {
+            "type": "string",
+            "enum": [
+              "text",
+              "color",
+              "fontSize",
+              "fontWeight",
+              "x",
+              "y",
+              "width",
+              "height",
+              "cornerRadius",
+              "opacity",
+              "rotation"
+            ]
+          },
+          "value": { "type": "string" }
+        }
+      }
+    },
+    "layers": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["type", "name", "x", "y", "width", "height", "color", "size", "text", "radius"],
+        "properties": {
+          "type": { "type": "string", "enum": ["TEXT", "RECTANGLE", "ELLIPSE"] },
+          "name": { "type": "string" },
+          "x": { "type": "number" },
+          "y": { "type": "number" },
+          "width": { "type": "number" },
+          "height": { "type": "number" },
+          "color": { "type": "string" },
+          "size": { "type": "number" },
+          "text": { "type": "string" },
+          "radius": { "type": "number" }
+        }
+      }
+    }
+  }
+}
